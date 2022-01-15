@@ -1,4 +1,4 @@
 # Content Table
 
-* [Database](./Database.md)
-* [Setup-Guide](./Setup-Guide.md)
+* [Database](./Database)
+* [Setup-Guide](./Setup-Guide)
