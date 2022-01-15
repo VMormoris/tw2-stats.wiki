@@ -1,1 +1,4 @@
-Welcome to the tw2-stats wiki!
+# Content Table
+
+* [Database](./Database.md)
+* [Setup-Guide](./Setup-Guide.md)
