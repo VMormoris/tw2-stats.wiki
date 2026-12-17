@@ -45,8 +45,8 @@ You need Docker and Docker Compose installed, with Docker running. Check that yo
     | `DB_PASSWORD=` | A random password |
     | `DB_ADMIN_PASSWORD=` | A random password |
 
-    > [!TIP]
-    > Generate a separate random password for each database field with `openssl rand -hex 24`. Generate a fresh application key with `echo "base64:$(openssl rand -base64 32)"`.
+> [!TIP]
+> Generate a separate random password for each database field with `openssl rand -hex 24`. Generate a fresh application key with `echo "base64:$(openssl rand -base64 32)"`.
 
 2. Start tw2-stats
 
@@ -54,12 +54,12 @@ You need Docker and Docker Compose installed, with Docker running. Check that yo
     docker compose up -d --build
     ```
 
-    > [!NOTE]
-    > The first time, this takes several minutes because it builds the website. When it finishes, check that everything is running:
-    > ```sh
-    > docker compose ps
-    > ```
-    > You should see `db`, `app`, `web` and `backup`. `db`, `app` and `web` should say `healthy`. If one says `starting`, wait a minute and run the command again.
+> [!NOTE]
+> The first time, this takes several minutes because it builds the website. When it finishes, check that everything is running:
+> ```sh
+> docker compose ps
+> ```
+> You should see `db`, `app`, `web` and `backup`. `db`, `app` and `web` should say `healthy`. If one says `starting`, wait a minute and run the command again.
 
 3. Create the worlds you want to track
 
@@ -96,8 +96,8 @@ You need Docker and Docker Compose installed, with Docker running. Check that yo
     }
     ```
 
-    > [!WARNING]
-    > Keep the file's permissions at `644` (`chmod 644 docker/dumper/accounts.json`). The dumper runs as its own user inside the container and can't read the file if only your user can.
+> [!WARNING]
+> Keep the file's permissions at `644` (`chmod 644 docker/dumper/accounts.json`). The dumper runs as its own user inside the container and can't read the file if only your user can.
 
 5. Start the dumper
 
