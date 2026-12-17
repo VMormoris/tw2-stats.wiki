@@ -1,35 +1,35 @@
-## Intoduction
+## Introduction
 
-This documented is dedicated to the instructions that someone needs in order to properly install `tw2-stats`. Wether you are install locally or on a server, if you are not planning to change the code, use the instruction here and do NOT use the [development instructions](https://github.com/VMormoris/tw2-stats/blob/main/DEVELOPMENT.md). During this guide I will be using an Ubuntu 26.04 but any enviroment should work as long as you are able to run `docker` commands. 
+This guide explains how to install `tw2-stats` locally or on a server. If you are not planning to change the code, follow these instructions. To work on the code, use the [development instructions](https://github.com/VMormoris/tw2-stats/blob/main/DEVELOPMENT.md). If you are migrating from the older version with multiple database read the [export-data](#export-data-from-old-system) section first. This guide uses Ubuntu 26.04, but other environments should work as long as they can run Docker and Docker Compose.
 
 > [!NOTE]
-> Although I'm not against people using it locally for themselfs. I will highly encourage you to either help me host it or host it yourself so other community members can benefit it from it as well.
+> You are welcome to use it locally for yourself. I encourage you to help me host it or host a public instance yourself so other community members can benefit from it too.
 
 ## Prerequisites
 
-As mention above the only requirements for seting up tw2-stats is to be able to run from the terminal the following commands:
+You need Docker and Docker Compose installed, with Docker running. Check that you can run these commands from your terminal:
 
-- docker
-- docker-compose
+- `docker`
+- `docker compose`
 
 > [!WARNING]
-> This setup also assumes that you are using some kind of proxy, if you don't want to use proxy you have to expose ports on the compose file
+> This setup assumes that you are using a reverse proxy. Running without one requires changes to the ports and network configuration in the Compose file.
 
 > [!TIP]
-> If you have git install you can use it, to download the source code:
+> If you have Git installed, you can use it to download the source code:
 > ```sh
 > git clone https://github.com/VMormoris/tw2-stats.git
 > ```
 
 ## Instructions
 
-> [!WARNING]
-> Before you start running `docker` commands, make sure that docker will use the production files:
+> [!IMPORTANT]
+> Before you start running `docker` commands, make sure Docker Compose will use the production files:
 > ```sh
 > export COMPOSE_FILE=compose.prod.yaml COMPOSE_ENV_FILES=.env.production
 > ```
 
-1. Create you own copy of the example settings file, and edit the fields mention  the table
+1. Create your own copy of the example settings file and edit the fields listed in the table:
     ```sh
     cp .env.production.example .env.production
     chmod 600 .env.production
@@ -45,7 +45,7 @@ As mention above the only requirements for seting up tw2-stats is to be able to 
     | `DB_ADMIN_PASSWORD=` | A random password |
 
     > [!TIP]
-    > You can create random passwords using `openssl`: `openssl rand -hex 24` and fresh application key with: `echo "base64:$(openssl rand -base64 32)"`
+    > Generate a separate random password for each database field with `openssl rand -hex 24`. Generate a fresh application key with `echo "base64:$(openssl rand -base64 32)"`.
 
 2. Start up tw2-stats
 
@@ -53,13 +53,32 @@ As mention above the only requirements for seting up tw2-stats is to be able to 
     docker compose up -d --build
     ```
 
-    > [!NOTE] The first time, this takes several minutes because it builds the website. When it finishes, check that everything is running:
+    > [!NOTE]
+    > The first time, this takes several minutes because it builds the website. When it finishes, check that everything is running:
     > ```sh
     > docker compose ps
     > ```
     > You should see `db`, `app`, `web` and `backup`. `db`, `app` and `web` should say `healthy`. If one says `starting`, wait a minute and run the command again.
 
-3. Add the game accounts
+3. Create the worlds you want to track
+
+    The database starts without any worlds. Before the dumper can collect data, register each world you want to track:
+
+    ```sh
+    docker compose run --rm cli php artisan world:create en130
+    ```
+
+    Replace `en130` with the world's in-game ID. The command asks for the world's details, adds it to the database, and creates its database partitions. It uses `DB_ADMIN_PASSWORD` from `.env.production` automatically.
+
+    Repeat this command for each world. Creating a world does not download its game data. The dumper does that once it is running and has an account for the world's server.
+
+    To see all available options, including how to supply world details without prompts:
+
+    ```sh
+    docker compose run --rm cli php artisan help world:create
+    ```
+
+4. Add the game accounts
 
     Copy the example accounts file and edit it:
     ```sh
@@ -67,14 +86,16 @@ As mention above the only requirements for seting up tw2-stats is to be able to 
     nano docker/dumper/accounts.json
     ```
 
-    Put one line per server, with the username and password of the game account for that server. For example, with accounts on `en` and `de`:
+    Add one entry per server, with the username and password of the game account for that server. For example, with accounts on `en` and `de`:
 
     ```json
     {
         "en": { "username": "my-en-account", "password": "my-en-password" },
         "de": { "username": "my-de-account", "password": "my-de-password" }
     }
-4. Start the dumper
+    ```
+
+5. Start the dumper
 
     Open the settings file again:
     ```sh
@@ -92,3 +113,42 @@ As mention above the only requirements for seting up tw2-stats is to be able to 
 Every night at 04:00 (UK time), tw2-stats saves a copy of the database in `./backups`. It keeps the 7 newest copies and deletes older ones.
 
 These copies sit on the same server. If the server is lost, they're lost too, so copy them somewhere else from time to time.
+
+## Migration from old system
+### Export data from old system
+Run `export-worlds.sh` to export the list of worlds:
+```sh
+./database/migration/export-worlds.sh
+```
+The for each world you have on the system run `export-world.sh` (replace `<world>` with the in-game world id, ex: `en105`):
+```sh
+./database/migration/export-world.sh <world>
+```
+### Import data from old system
+First load the list of worlds. The worlds themselves need it:
+```sh
+./database/migration/import-worlds.sh ./worlds.tar
+```
+It should end with `Imported the worlds`.
+
+
+Then load every world:
+```sh
+for file in ./*.tar; do
+    [ "$(basename "$file")" = worlds.tar ] || ./database/migration/import-world.sh "$file"
+done
+```
+
+Each world prints `Imported <world>` when it's done. If one prints `Import failed` instead, nothing of that world was kept. Load it again on its own (Replace `<world>` with the world that failed.):
+
+```sh
+./database/migration/import-world.sh ./<world>.tar
+```
+
+When all worlds are in, let the website see them straight away. Otherwise it takes up to 5 minutes:
+
+```sh
+docker compose exec app php artisan cache:clear
+```
+
+Refresh the site. The worlds should be listed and their pages should open.
