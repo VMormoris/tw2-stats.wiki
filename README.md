@@ -1,6 +1,6 @@
 ## Introduction
 
-This guide explains how to install `tw2-stats` locally or on a server. If you are not planning to change the code, follow these instructions. To work on the code, use the [development instructions](https://github.com/VMormoris/tw2-stats/blob/main/DEVELOPMENT.md). If you are migrating from the older version with multiple database read the [export-data](#export-data-from-old-system) section first. This guide uses Ubuntu 26.04, but other environments should work as long as they can run Docker and Docker Compose.
+This guide explains how to install `tw2-stats` locally or on a server. If you are not planning to change the code, follow these instructions. To work on the code, use the [development instructions](https://github.com/VMormoris/tw2-stats/blob/main/DEVELOPMENT.md). If you are migrating from the older version with one database per world, read the [migration](#migration-from-old-system) section first. This guide uses Ubuntu 26.04, but other environments should work as long as they can run Docker and Docker Compose.
 
 > [!NOTE]
 > You are welcome to use it locally for yourself. I encourage you to help me host it or host a public instance yourself so other community members can benefit from it too.
@@ -28,6 +28,7 @@ You need Docker and Docker Compose installed, with Docker running. Check that yo
 > ```sh
 > export COMPOSE_FILE=compose.prod.yaml COMPOSE_ENV_FILES=.env.production
 > ```
+> Run it again in every new terminal, including before the migration scripts.
 
 1. Create your own copy of the example settings file and edit the fields listed in the table:
     ```sh
@@ -47,7 +48,7 @@ You need Docker and Docker Compose installed, with Docker running. Check that yo
     > [!TIP]
     > Generate a separate random password for each database field with `openssl rand -hex 24`. Generate a fresh application key with `echo "base64:$(openssl rand -base64 32)"`.
 
-2. Start up tw2-stats
+2. Start tw2-stats
 
     ```sh
     docker compose up -d --build
@@ -95,6 +96,9 @@ You need Docker and Docker Compose installed, with Docker running. Check that yo
     }
     ```
 
+    > [!WARNING]
+    > Keep the file's permissions at `644` (`chmod 644 docker/dumper/accounts.json`). The dumper runs as its own user inside the container and can't read the file if only your user can.
+
 5. Start the dumper
 
     Open the settings file again:
@@ -110,17 +114,38 @@ You need Docker and Docker Compose installed, with Docker running. Check that yo
 
 ## Backups
 
-Every night at 04:00 (UK time), tw2-stats saves a copy of the database in `./backups`. It keeps the 7 newest copies and deletes older ones.
+Every night at 04:00 in the `TZ` timezone (`Europe/London` by default), tw2-stats saves a copy of the database in `./backups`. It keeps the 7 newest copies and deletes older ones.
 
 These copies sit on the same server. If the server is lost, they're lost too, so copy them somewhere else from time to time.
 
+### Restoring a backup
+
+Stop the website and the dumper, replace the database with the backup, and start them again (replace the file name with the backup you want):
+
+```sh
+docker compose stop app dumper
+docker compose exec -u postgres db dropdb --force tw2-stats
+docker compose exec -u postgres db createdb -O tw2-stats tw2-stats
+docker compose exec -T -u postgres db pg_restore --single-transaction -d tw2-stats < backups/tw2-stats-YYYY-MM-DD.dump
+docker compose start app dumper
+docker compose exec app php artisan cache:clear
+```
+
 ## Migration from old system
+
+Migrating from the old system must be done in the following order:
+
+1. [Export the data](#export-data-from-old-system) from the old system.
+2. Stop and remove the old system's containers.
+3. Set up the new system with steps 1 and 2 of the [instructions](#instructions). Skip step 3 (`world:create`) for the worlds you import: the import adds them, and it fails if a world already exists.
+4. [Import the data](#import-data-from-old-system), then continue with steps 4 and 5 of the instructions.
+
 ### Export data from old system
 Run `export-worlds.sh` to export the list of worlds:
 ```sh
 ./database/migration/export-worlds.sh
 ```
-The for each world you have on the system run `export-world.sh` (replace `<world>` with the in-game world id, ex: `en105`):
+Then, for each world you have on the system run `export-world.sh` (replace `<world>` with the in-game world id, ex: `en105`):
 ```sh
 ./database/migration/export-world.sh <world>
 ```
@@ -139,7 +164,7 @@ for file in ./*.tar; do
 done
 ```
 
-Each world prints `Imported <world>` when it's done. If one prints `Import failed` instead, nothing of that world was kept. Load it again on its own (Replace `<world>` with the world that failed.):
+Each world prints `Imported <world>` when it's done. If one prints `Import failed` instead, nothing of that world was kept. Load it again on its own (replace `<world>` with the world that failed):
 
 ```sh
 ./database/migration/import-world.sh ./<world>.tar
